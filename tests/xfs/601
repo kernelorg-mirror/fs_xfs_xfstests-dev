@@ -34,6 +34,18 @@ _xfs_skip_offline_rebuild
 echo "Format and populate"
 _scratch_populate_cached nofill > $seqres.full 2>&1
 
+# Check if TEST_DEV has enough free space for SCRATCH_DEV copy img
+test_avail=$(_get_available_space $TEST_DIR)
+_scratch_mount
+scratch_total=$(_get_total_space $SCRATCH_MNT)
+scratch_avail=$(_get_available_space $SCRATCH_MNT)
+scratch_occupied=$((scratch_total-scratch_avail))
+_scratch_unmount
+
+if [ "$((test_avail * 100))" -le "$((scratch_occupied * 110))" ]; then
+        _notrun "$TEST_DEV too small"
+fi
+
 mkdir -p $testdir
 copy_file=$testdir/copy.img
 
