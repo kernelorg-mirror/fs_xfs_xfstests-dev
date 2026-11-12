@@ -1177,6 +1177,24 @@ _scratch_populate_cached() {
 		;;
 	esac
 
-	_scratch_populate_save_metadump "${POPULATE_METADUMP}" && \
+	if [ "$FORCECACHE" = 1 ]; then
+		# FORCECACHE is explicitly 1 - always save the metadump
+		_scratch_populate_save_metadump "${POPULATE_METADUMP}" && \
 			echo "${meta_descr}" > "${populate_metadump_descr}"
+	else
+		# FORCECACHE is not 1 (or not provided) - only save if
+		# scratch device occupied data is less than 40% of the
+		# space available in the test device
+		test_avail=$(_get_available_space $TEST_DIR)
+		scratch_total=$(_get_total_space $SCRATCH_MNT)
+		scratch_avail=$(_get_available_space $SCRATCH_MNT)
+		scratch_occupied=$((scratch_total-scratch_avail))
+		if [ "$scratch_occupied" -lt \
+			"$((test_avail * 40 / 100))" ]; then
+			_scratch_populate_save_metadump \
+				"${POPULATE_METADUMP}" && \
+				echo "${meta_descr}" > \
+					"${populate_metadump_descr}"
+		fi
+	fi
 }

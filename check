@@ -44,6 +44,12 @@ export QA_CHECK_FS=${QA_CHECK_FS:=true}
 # number of diff lines from a failed test, 0 for whole output
 export DIFF_LENGTH=${DIFF_LENGTH:=10}
 
+# Some tests use _scratch_populate_cached() style helpers to populate
+# SCRATCH device once and cache the metadump in TEST device so subsequent
+# calls can be faster. The caching is optional based on how much space
+# TEST device has, however we can force the caching using FORCECACHE=1
+export FORCECACHE="${FORCECACHE:-}"
+
 # by default don't output timestamps
 timestamp=${TIMESTAMP:=false}
 . common/exit
