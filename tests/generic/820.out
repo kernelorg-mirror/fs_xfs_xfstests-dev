@@ -1,0 +1,15 @@
+QA output created by 820
+wrote 65536/65536 bytes at offset 0
+XXX Bytes, X ops; XX:XX:XX.X (XXX YYY/sec and XXX ops/sec)
+Filesystem content after power failure:
+SCRATCH_MNT/:
+testdir
+SCRATCH_MNT/testdir:
+subdir
+SCRATCH_MNT/testdir/subdir:
+bar
+
+File data after power failure:
+000000 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab  >................<
+*
+010000

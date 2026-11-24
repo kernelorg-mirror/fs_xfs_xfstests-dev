@@ -1,0 +1,65 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 SUSE S.A.  All Rights Reserved.
+#
+# FS QA Test No. 820
+#
+# Test creating a file in a new directory, creating a hardlink inside a new
+# subdirectory, open a fd to the file, remove the first link, fsync the file
+# using the fd previously opened and power fail. After the fs is mounted again
+# we expect the file and the directories to exist, but only the second link for
+# the file exists.
+#
+. ./common/preamble
+_begin_fstest auto quick log
+
+_cleanup()
+{
+	_cleanup_flakey
+	cd /
+	rm -r -f $tmp.*
+}
+
+. ./common/filter
+. ./common/dmflakey
+
+_require_scratch
+_require_hardlinks
+_require_test_program unlink-fsync
+_require_dm_target flakey
+
+_fixed_by_fs_commit btrfs xxxxxxxxxxxx \
+	"btrfs: fix loss of fsynced file after link into new dir and unlink"
+
+_scratch_mkfs >> $seqres.full 2>&1 || _fail "mkfs failed"
+_require_metadata_journaling $SCRATCH_DEV
+_init_flakey
+_scratch_mount
+
+# Create our test file with some data.
+mkdir $SCRATCH_MNT/testdir
+$XFS_IO_PROG -f -c "pwrite -S 0xab 0K 64K" $SCRATCH_MNT/testdir/foo | _filter_xfs_io
+
+# Create a subdirectory and a link in it for our file.
+mkdir $SCRATCH_MNT/testdir/subdir
+ln $SCRATCH_MNT/testdir/foo $SCRATCH_MNT/testdir/subdir/bar
+
+# Now open an fd to our file using its first link, unlink that path and fsync
+# the fd.
+$here/src/unlink-fsync $SCRATCH_MNT/testdir/foo
+
+# Simulate a power failure and replay the log/journal.
+# Our file should exist with a single link, as $SCRATCH_MNT/testdir/subdir/bar.
+_flakey_drop_and_remount
+
+echo "Filesystem content after power failure:"
+# Remove the 'lost+found' directory which only exists in some filesystems like
+# extN and remove empty lines to have a consistent output regardless of the
+# existence of the 'lost+found' directory.
+ls -1R $SCRATCH_MNT/ | grep -v 'lost+found' | grep -v -e '^$' | _filter_scratch
+
+echo -e "\nFile data after power failure:"
+_hexdump $SCRATCH_MNT/testdir/subdir/bar
+
+# success, all done
+_exit 0
