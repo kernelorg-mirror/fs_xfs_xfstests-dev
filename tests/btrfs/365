@@ -1,0 +1,49 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 SUSE S.A.  All Rights Reserved.
+#
+# FS QA Test 365
+#
+# Test rename exchange using subvolume stubs found in snapshots.
+# These operations should fail and the filesystem should continue in RW mode (no
+# transaction aborts happened).
+#
+. ./common/preamble
+_begin_fstest auto quick rename subvol snapshot
+
+. ./common/renameat2
+
+_require_renameat2 exchange
+_require_scratch
+
+_fixed_by_kernel_commit xxxxxxxxxxxx \
+	"btrfs: reject rename exchange operations with subvolume stubs"
+
+_scratch_mkfs >> $seqres.full 2>&1 || _fail "mkfs failed"
+_scratch_mount
+
+_btrfs subvolume create $SCRATCH_MNT/subvol
+_btrfs subvolume create $SCRATCH_MNT/subvol/inner_subvol
+
+mkdir $SCRATCH_MNT/subvol/dir
+touch $SCRATCH_MNT/subvol/file
+
+_btrfs subvolume snapshot $SCRATCH_MNT/subvol $SCRATCH_MNT/snap
+
+# Source is a directory, destination is subvolume stub, should fail with -EPERM.
+$here/src/renameat2 -x $SCRATCH_MNT/snap/dir $SCRATCH_MNT/snap/inner_subvol
+
+# Source is a file, destination is subvolume stub, should fail with -EPERM.
+$here/src/renameat2 -x $SCRATCH_MNT/snap/file $SCRATCH_MNT/snap/inner_subvol
+
+# Source is a subvolume stub, destination is directory, should fail with -EPERM.
+$here/src/renameat2 -x $SCRATCH_MNT/snap/inner_subvol $SCRATCH_MNT/snap/dir
+
+# Source is a subvolume stub, destination is file, should fail with -EPERM.
+$here/src/renameat2 -x $SCRATCH_MNT/snap/inner_subvol $SCRATCH_MNT/snap/file
+
+# Test that the filesystem did not turn into RO mode due to a transaction abort.
+touch $SCRATCH_MNT/foo
+
+# success, all done
+_exit 0
