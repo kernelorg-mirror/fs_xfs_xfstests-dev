@@ -82,6 +82,12 @@ _create_proto_dir()
 		-f rmdir=1`
         _run_fsstress $FSSTRESS_ARGS
 
+	# mkfs.xfs -p copies each file by SEEK_DATA/SEEK_HOLE.  A delalloc
+	# extent is all data to lseek, but once it is written back the parts
+	# that never held data are unwritten and report as holes.  Write
+	# everything back now so that every mkfs run sees the same map.
+	_test_sync
+
 	# FIFO (named pipe)
 	mkfifo "$PROTO_DIR/fifo"
 
@@ -174,14 +180,16 @@ _create_proto_dir
 
 echo "Test: XFS reproducible filesystem image creation"
 
-# Run three iterations
+# Run three iterations.  Compare the directory tree only after the last one:
+# the comparison reads every source file, and lseek reports an unwritten
+# extent as data wherever the page cache holds pages for it, so a mkfs run
+# after the comparison would copy blocks of zeroes that an earlier run left
+# as holes.
 hash1=$(_run_iteration 1)
 [ -z "$hash1" ] && _fail "Iteration 1 failed"
-_test_iteration 1
 
 hash2=$(_run_iteration 2)
 [ -z "$hash2" ] && _fail "Iteration 2 failed"
-_test_iteration 2
 
 hash3=$(_run_iteration 3)
 [ -z "$hash3" ] && _fail "Iteration 3 failed"
