@@ -1,0 +1,72 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 SUSE S.A.  All Rights Reserved.
+#
+# FS QA Test No. 817
+#
+# Test writing data to a new file with direct IO, then evict its inode from
+# memory while its parent directory's inode is still in memory (not evicted),
+# then fsync the directory and the file. After a power failure we expect the
+# data we wrote before to be in the file.
+#
+. ./common/preamble
+_begin_fstest auto quick log
+
+_cleanup()
+{
+	exec 73<&-
+	_cleanup_flakey
+	cd /
+	rm -r -f $tmp.*
+}
+
+. ./common/filter
+. ./common/dmflakey
+
+_require_scratch
+_require_odirect
+_require_dm_target flakey
+
+_fixed_by_fs_commit btrfs xxxxxxxxxxxx \
+	"btrfs: fix fsync of an evicted file logged only as existing"
+
+_scratch_mkfs >> $seqres.full 2>&1 || _fail "mkfs failed"
+_require_metadata_journaling $SCRATCH_DEV
+_init_flakey
+_scratch_mount
+
+# Create our test directory and persist it.
+mkdir $SCRATCH_MNT/testdir
+_scratch_sync
+
+# Create a file with some data inside the test directory.
+# We use direct IO to trigger the original bug in btrfs, because it ensures
+# that when we fsync the file later, there will be no ordered extents.
+$XFS_IO_PROG -f -d -c "pwrite -S 0xab -b 64K 0K 64K" \
+	$SCRATCH_MNT/testdir/foo | _filter_xfs_io
+
+# Keep an open file descriptor on our directory while we evict inodes. We just
+# want to evict the file's inode, the directory's inode must not be evicted.
+exec 73< $SCRATCH_MNT/testdir
+
+# Evict all inodes, except the test directory since it's open / being in use.
+echo 2 > /proc/sys/vm/drop_caches
+
+# Fsync the directory first.
+$XFS_IO_PROG -c "fsync" $SCRATCH_MNT/testdir
+
+# Now fsync the file, it should persist the data we wrote and the previous fsync
+# against the parent directory should not skip persisting the data.
+$XFS_IO_PROG -c "fsync" $SCRATCH_MNT/testdir/foo
+
+exec 73<&-
+
+# Simulate a power failure and replay the log/journal.
+# Our file should exist and with all the data we wrote.
+_flakey_drop_and_remount
+
+echo "File data after power failure:"
+_hexdump $SCRATCH_MNT/testdir/foo
+
+# success, all done
+_exit 0
