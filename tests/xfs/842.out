@@ -1,0 +1,8 @@
+QA output created by 842
+remount,noatime: inode32 max_atomic_write=64k
+remount,ro: inode32 max_atomic_write=64k
+remount,rw: inode32 max_atomic_write=64k
+remount,inode64: inode64 max_atomic_write=64k
+remount,relatime: inode64 max_atomic_write=64k
+remount,inode32: inode32 max_atomic_write=64k
+remount,max_atomic_write=0: inode32

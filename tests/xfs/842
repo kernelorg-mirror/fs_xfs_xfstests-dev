@@ -1,0 +1,49 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Yifan Feng.  All Rights Reserved.
+#
+# FS QA Test 842
+#
+# Check that a remount keeps the inode32 and max_atomic_write mount options
+# when it does not name them.
+#
+. ./common/preamble
+_begin_fstest auto quick mount remount
+
+_fixed_by_kernel_commit xxxxxxxxxxxx \
+	"xfs: don't drop inode32 on a remount without inode32 or inode64"
+_fixed_by_kernel_commit xxxxxxxxxxxx \
+	"xfs: don't reset max_atomic_write on a remount without the option"
+
+_require_scratch
+_exclude_scratch_mount_option "inode32" "inode64" "max_atomic_write"
+
+# Remount with one option, then print what /proc/mounts shows for the
+# options under test.
+remount_and_show()
+{
+	local opts
+
+	_scratch_remount $1
+	opts=$(_fs_options $SCRATCH_DEV | \
+		grep -oE 'inode(32|64)|max_atomic_write=[^,]*' | xargs)
+	echo "remount,$1: $opts"
+}
+
+_scratch_mkfs >> $seqres.full 2>&1
+_try_scratch_mount -o inode32,max_atomic_write=64k || \
+	_notrun "mount with max_atomic_write=64k failed"
+
+# A remount with an unrelated option keeps both.
+remount_and_show noatime
+remount_and_show ro
+remount_and_show rw
+
+# A remount that names one of them changes only that one.
+remount_and_show inode64
+remount_and_show relatime
+remount_and_show inode32
+remount_and_show max_atomic_write=0
+
+# success, all done
+_exit 0
