@@ -66,10 +66,13 @@ dump_debug_info() {
 xfs_centisecs_file=/proc/sys/fs/xfs/xfssyncd_centisecs
 test -w "$xfs_centisecs_file" || _notrun "Cannot find xfssyncd_centisecs?"
 
-# Set the syncd knob to the minimum value 100cs (aka 1s) so that we don't have
-# to wait forever.
+# Set the syncd knob to a low value so that we don't have to wait forever, but
+# not to the minimum of 100cs: reclaim would then run 160ms after the first
+# inode is tagged, and on a kernel with KASAN and lockdep one bulkstat of the
+# junk directory takes about that long, so the inodes are gone before the test
+# can count them.  600cs gives one second.
 old_centisecs="$(cat "$xfs_centisecs_file")"
-echo 100 > "$xfs_centisecs_file" || _notrun "Cannot adjust xfssyncd_centisecs?"
+echo 600 > "$xfs_centisecs_file" || _notrun "Cannot adjust xfssyncd_centisecs?"
 delay_centisecs="$(cat "$xfs_centisecs_file")"
 
 # Sleep one second more than the xfssyncd delay to give background inode
