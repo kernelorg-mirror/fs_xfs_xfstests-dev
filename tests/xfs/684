@@ -1,0 +1,36 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Kyuwon Cho.  All Rights Reserved.
+#
+# FS QA Test No. 684
+#
+# Make sure that exchange-range-to-EOF rejects two file descriptors that
+# refer to the same inode.  The two resulting EOF values cannot both be
+# applied to one inode, which used to leave mappings beyond the final EOF.
+#
+. ./common/preamble
+_begin_fstest auto quick fiexchange
+
+. ./common/filter
+
+_fixed_by_kernel_commit xxxxxxxxxxxx \
+	"xfs: reject same-inode exchanges to EOF"
+
+_require_xfs_scratch_atomicswap
+
+_scratch_mkfs -m reflink=1 >> $seqres.full
+_scratch_mount
+
+testfile=$SCRATCH_MNT/file
+$XFS_IO_PROG -f -c 'pwrite -S 0x41 0 4m' -c fsync $testfile >> $seqres.full
+
+# Fixed-length, non-overlapping exchanges within one inode remain supported.
+$XFS_IO_PROG -c "exchangerange -f -l 1m -d 0 -s 2m $testfile" \
+	$testfile >> $seqres.full
+
+# TO_EOF exchanges within one inode must be rejected because there is only
+# one inode on which to apply the two new file sizes.
+$XFS_IO_PROG -c "exchangerange -f -d 0 -s 4m $testfile" \
+	$testfile 2>&1
+
+_exit 0
