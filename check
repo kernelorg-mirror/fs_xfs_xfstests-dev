@@ -26,7 +26,7 @@ do_report=false
 DUMP_OUTPUT=false
 iterations=1
 istop=false
-# Selected by -L / --loop: "", "always" or "on-fail"
+# Selected by -L / --loop and its siblings: "", "always" or "on-fail"
 loop_mode=""
 # Total number of runs for the current loop mode
 loop_total=0
@@ -76,7 +76,7 @@ General options:
                             iterate the test list <n> times, but stops
                               iterating further in case of any test failure
     -l                      line mode diff
-    -L <n>                  loop tests <n> times following a failure, measuring
+    -L, --loop-on-fail <n>  loop tests <n> times following a failure, measuring
                               aggregate pass/fail metrics
     --loop <n>              run each test <n> times, measuring aggregate
                               pass/fail metrics (test fails if any run fails)
@@ -397,10 +397,10 @@ process_remain_tests()
 	done
 }
 
-# Record the loop mode selected by -L / --loop and normalize its count into
-# the total number of runs (including the first one).  The loop modes are
-# mutually exclusive, while repeating the same mode just overrides its
-# count.
+# Record the loop mode selected by -L / --loop / --loop-on-fail and
+# normalize its count into the total number of runs (including the first
+# one).  The loop modes are mutually exclusive, while repeating the same
+# mode just overrides its count.
 _set_loop_mode()
 {
 	local mode="$1"
@@ -408,7 +408,7 @@ _set_loop_mode()
 
 	[[ $count =~ ^[0-9]+$ ]] || usage
 	if [ -n "$loop_mode" ] && [ "$loop_mode" != "$mode" ]; then
-		echo "check: conflicting loop modes: -L and --loop are mutually exclusive" >&2
+		echo "check: conflicting loop modes: -L/--loop-on-fail and --loop are mutually exclusive" >&2
 		usage
 	fi
 	loop_mode="$mode"
@@ -427,6 +427,7 @@ parse_check_args()
 	local long_opts="fs:,exact-order,large-fs,extra-space:,udiff,help"
 	long_opts+=",iterate:,iterate-while-successful:"
 	long_opts+=",loop:"
+	long_opts+=",loop-on-fail:"
 
 	compat_old_option "$@"
 
@@ -534,7 +535,7 @@ parse_check_args()
 			export SCRATCH_DEV_EMPTY_SPACE="$2"
 			shift
 			;;
-		-L)
+		-L|--loop-on-fail)
 			_set_loop_mode on-fail "$2"
 			shift
 			;;
