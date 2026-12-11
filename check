@@ -26,7 +26,8 @@ do_report=false
 DUMP_OUTPUT=false
 iterations=1
 istop=false
-# Selected by -L / --loop and its siblings: "", "always" or "on-fail"
+# Selected by -L / --loop and its siblings: "", "always", "on-fail" or
+# "while-successful"
 loop_mode=""
 # Total number of runs for the current loop mode
 loop_total=0
@@ -80,6 +81,9 @@ General options:
                               aggregate pass/fail metrics
     --loop <n>              run each test <n> times, measuring aggregate
                               pass/fail metrics (test fails if any run fails)
+    --loop-while-successful <n>
+                            run each test up to <n> times, stopping at the
+                              first failure
     -n                      show me, do not run tests
     -r                      randomize test order
     -s section              run only specified section from config file
@@ -397,10 +401,10 @@ process_remain_tests()
 	done
 }
 
-# Record the loop mode selected by -L / --loop / --loop-on-fail and
-# normalize its count into the total number of runs (including the first
-# one).  The loop modes are mutually exclusive, while repeating the same
-# mode just overrides its count.
+# Record the loop mode selected by -L / --loop / --loop-on-fail /
+# --loop-while-successful and normalize its count into the total number
+# of runs (including the first one).  The loop modes are mutually
+# exclusive, while repeating the same mode just overrides its count.
 _set_loop_mode()
 {
 	local mode="$1"
@@ -408,7 +412,7 @@ _set_loop_mode()
 
 	[[ $count =~ ^[0-9]+$ ]] || usage
 	if [ -n "$loop_mode" ] && [ "$loop_mode" != "$mode" ]; then
-		echo "check: conflicting loop modes: -L/--loop-on-fail and --loop are mutually exclusive" >&2
+		echo "check: conflicting loop modes: -L/--loop-on-fail, --loop and --loop-while-successful are mutually exclusive" >&2
 		usage
 	fi
 	loop_mode="$mode"
@@ -428,6 +432,7 @@ parse_check_args()
 	long_opts+=",iterate:,iterate-while-successful:"
 	long_opts+=",loop:"
 	long_opts+=",loop-on-fail:"
+	long_opts+=",loop-while-successful:"
 
 	compat_old_option "$@"
 
@@ -541,6 +546,10 @@ parse_check_args()
 			;;
 		--loop)
 			_set_loop_mode always "$2"
+			shift
+			;;
+		--loop-while-successful)
+			_set_loop_mode while-successful "$2"
 			shift
 			;;
 		-h|--help)
@@ -814,11 +823,13 @@ _add_bad() {
 
 # Print the aggregate results of the current loop once all loop_total runs
 # have been recorded, then reset the loop state so that the next test can
-# start.
+# start.  A non-empty @force argument ends the loop before loop_total runs,
+# which is used to stop a while-successful loop at the first failure.
 _try_loop_aggregate() {
 	local test_seq="$1"
+	local force="$2"
 
-	if ((${#loop_status[*]} >= loop_total)); then
+	if [ -n "$force" ] || ((${#loop_status[*]} >= loop_total)); then
 		printf "%s aggregate results across %d runs: " \
 			"$test_seq" "${#loop_status[*]}"
 		awk "BEGIN {
@@ -854,7 +865,12 @@ _stash_test_status() {
 			# any failed run fails the test
 			_add_bad "$test_seq"
 		fi
-		_try_loop_aggregate "$test_seq"
+		# a while-successful loop stops at the first failed run
+		if [ "$test_status" = "fail" ] && [ "$loop_mode" = "while-successful" ]; then
+			_try_loop_aggregate "$test_seq" force
+		else
+			_try_loop_aggregate "$test_seq"
+		fi
 		# the rerun loop updates @bad by itself; @notrun results are only
 		# counted in the aggregate
 		return
@@ -874,7 +890,8 @@ _stash_test_status() {
 		notrun+=("$test_seq")
 		;;
 	pass)
-		if [ "$loop_mode" = "always" ] && ((loop_total > 1)); then
+		if { [ "$loop_mode" = "always" ] || [ "$loop_mode" = "while-successful" ]; } \
+		   && ((loop_total > 1)); then
 			# start a rerun loop
 			_stash_loop_files "$test_seq" ".rerun0"
 			loop_status+=("$test_status")
