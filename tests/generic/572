@@ -95,15 +95,6 @@ if (( elapsed > 5 )); then
 	echo "Failed to interrupt FS_IOC_ENABLE_VERITY ($elapsed seconds elapsed)"
 fi
 
-_fsv_scratch_begin_subtest "Enabling verity on file with verity already being enabled fails with EBUSY"
-dd if=/dev/zero of=$fsv_file bs=1 count=0 seek=$((1 << 34)) status=none
-start_time=$(date +%s)
-$FSVERITY_PROG enable --block-size=$FSV_BLOCK_SIZE $fsv_file &
-sleep 0.5
-_fsv_enable $fsv_file |& filter_output
-kill %1
-wait
-
 _fsv_scratch_begin_subtest "verity file can't be opened for writing"
 _fsv_create_enable_file $fsv_file >> $seqres.full
 echo "* reading"

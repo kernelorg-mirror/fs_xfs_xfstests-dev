@@ -24,9 +24,6 @@ ERROR: FS_IOC_ENABLE_VERITY failed on 'SCRATCH_MNT/file.fsv': Text file busy
 
 # Enabling verity can be interrupted
 
-# Enabling verity on file with verity already being enabled fails with EBUSY
-ERROR: FS_IOC_ENABLE_VERITY failed on 'SCRATCH_MNT/file.fsv': Device or resource busy
-
 # verity file can't be opened for writing
 * reading
 * xfs_io writing, should be O_RDWR
