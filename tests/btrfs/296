@@ -23,7 +23,7 @@ _scratch_dev_pool_get 3
 _scratch_pool_mkfs -m dup -d single >> $seqres.full 2>&1
 
 _scratch_mount
-uuid="$(findmnt -n -o UUID "$SCRATCH_MNT")"
+uuid="$(_btrfs_get_fsid "$SCRATCH_MNT")"
 per_fs_features="/sys/fs/btrfs/${uuid}/features"
 
 # First we need per-fs features directory

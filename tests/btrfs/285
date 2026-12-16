@@ -10,8 +10,7 @@
 _begin_fstest auto quick
 
 sysfs_size_classes() {
-	local uuid="$(findmnt -n -o UUID "$SCRATCH_MNT")"
-	cat "/sys/fs/btrfs/$uuid/allocation/data/size_classes"
+	_get_fs_sysfs_dev_attr $SCRATCH_DEV allocation/data/size_classes
 }
 
 _require_scratch

@@ -39,7 +39,7 @@ fi
 _scratch_mkfs >> $seqres.full 2>&1
 _scratch_mount
 
-uuid=$(findmnt -n -o UUID $SCRATCH_MNT)
+uuid=$(_btrfs_get_fsid $SCRATCH_MNT)
 
 devinfo_dir="/sys/fs/btrfs/${uuid}/devinfo/1"
 

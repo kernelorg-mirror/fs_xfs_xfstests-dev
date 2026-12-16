@@ -42,7 +42,7 @@ done
 sync
 
 # Make sure that we didn't leak any metadata space.
-uuid="$(findmnt -n -o UUID "$TEST_DIR")"
+uuid="$(_btrfs_get_fsid "$TEST_DIR")"
 cd "/sys/fs/btrfs/$uuid/allocation"
 echo "$(($(cat metadata/bytes_may_use) - $(cat global_rsv_reserved))) bytes leaked" | grep -v '^0 '
 

@@ -52,7 +52,7 @@ else
 	_notrun "this test doesn't support sectorsize $blocksize with page size $pagesize yet"
 fi
 
-uuid=$(findmnt -n -o UUID "$SCRATCH_MNT")
+uuid=$(_btrfs_get_fsid "$SCRATCH_MNT")
 
 if [ ! -e /sys/fs/btrfs/$uuid/bdi ]; then
 	_notrun "bdi link not found"
