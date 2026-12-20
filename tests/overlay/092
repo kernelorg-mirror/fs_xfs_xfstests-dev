@@ -1,0 +1,155 @@
+#! /bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+#
+# FS QA Test 092
+#
+# Set and remove POSIX ACLs on files that have not been copied up from a
+# lower layer that cannot write ACLs.  The lower layer is a ramfs, which
+# has no ACL support, and, for comparison, a tmpfs, which also has ACLs to
+# change in the lower layer.  Setting an ACL must copy up the file, and
+# removing an ACL that is not set must succeed whether or not the file was
+# copied up.
+#
+. ./common/preamble
+_begin_fstest auto quick acl attr copyup
+
+# Set before any _notrun, so that _cleanup never works on an empty path.
+tmpfsdir=$TEST_DIR/$seq
+
+# Override the default cleanup function.
+_cleanup()
+{
+	cd /
+	local m
+
+	for m in $tmpfsdir/mnt $tmpfsdir/lower $tmpfsdir; do
+		mountpoint -q $m && _unmount $m
+	done
+	rm -rf $tmpfsdir
+	rm -f $tmp.*
+}
+
+# Import common functions.
+. ./common/attr
+
+_fixed_by_kernel_commit xxxxxxxxxxxx \
+	"ovl: fix ACL changes on files from lower fs that can't write ACLs"
+
+_require_test
+_require_acls
+_require_attrs
+_require_extra_fs tmpfs
+_require_extra_fs ramfs
+
+# Upper and work dirs live on a tmpfs.
+mkdir -p $tmpfsdir
+_mount -t tmpfs tmpfs $tmpfsdir || _fail "tmpfs mount failed"
+touch $tmpfsdir/probe
+setfacl -m u:1001:rw $tmpfsdir/probe >> $seqres.full 2>&1 || \
+	_notrun "tmpfs does not support ACLs"
+rm -f $tmpfsdir/probe
+
+# Print the named entries of the ACL of $1, or "no ACL".
+show_acl()
+{
+	local out
+
+	out=$(getfacl -cpn "$1" 2>> $seqres.full) || { echo "getfacl failed"; return; }
+	out=$(echo "$out" | grep -E '^(default:)?(user|group):[0-9]+:')
+	echo "${out:-no ACL}"
+}
+
+# Print whether $1 has been copied up.
+show_upper()
+{
+	[ -e "$tmpfsdir/upper/$1" ] && echo "copied up" || echo "not copied up"
+}
+
+# Run a command and print its result without paths.
+run()
+{
+	"$@" 2>&1 | sed -e "s|$tmpfsdir/mnt/||g" -e 's|^[a-z]*: ||'
+	echo "exit ${PIPESTATUS[0]}"
+}
+
+test_lower()
+{
+	local fs=$1 f
+
+	echo "== $fs lower"
+	mkdir -p $tmpfsdir/{lower,upper,work,mnt}
+	_mount -t $fs $fs $tmpfsdir/lower || _fail "$fs mount failed"
+	mkdir -p $tmpfsdir/lower/{dir,dir2}
+	for f in file noacl noacl2; do
+		echo $f > $tmpfsdir/lower/$f
+	done
+	# ramfs has no ACL support, so only the tmpfs lower has ACLs.
+	if [ $fs = tmpfs ]; then
+		mkdir $tmpfsdir/lower/dir3
+		for f in acl acl2 acl3; do
+			echo $f > $tmpfsdir/lower/$f
+		done
+		setfacl -m u:1001:rw $tmpfsdir/lower/{acl,acl3}
+		setfacl -m u:1001:rw,u:1002:r $tmpfsdir/lower/acl2
+		setfacl -d -m u:1001:rx $tmpfsdir/lower/dir3
+	fi
+	_overlay_mount_dirs $tmpfsdir/{lower,upper,work} overlay $tmpfsdir/mnt || \
+		_fail "overlay mount failed"
+
+	echo "-- setfacl -m on a file"
+	run setfacl -m u:1000:r $tmpfsdir/mnt/file
+	show_upper file
+	show_acl $tmpfsdir/mnt/file
+
+	echo "-- setfacl -d -m on a directory, then create a file in it"
+	run setfacl -d -m u:1000:r $tmpfsdir/mnt/dir
+	show_upper dir
+	touch $tmpfsdir/mnt/dir/new
+	show_acl $tmpfsdir/mnt/dir/new
+
+	# Only the tmpfs lower has ACLs to change.
+	if [ $fs = tmpfs ]; then
+		echo "-- setfacl -b on a file with an ACL in the lower layer"
+		show_acl $tmpfsdir/mnt/acl
+		run setfacl -b $tmpfsdir/mnt/acl
+		show_acl $tmpfsdir/mnt/acl
+
+		echo "-- setfacl -x of one entry of an ACL in the lower layer"
+		show_acl $tmpfsdir/mnt/acl2
+		run setfacl -x u:1001 $tmpfsdir/mnt/acl2
+		show_acl $tmpfsdir/mnt/acl2
+
+		echo "-- removexattr of an access ACL in the lower layer"
+		run $SETFATTR_PROG -x system.posix_acl_access $tmpfsdir/mnt/acl3
+		show_acl $tmpfsdir/mnt/acl3
+
+		echo "-- setfacl -k on a directory with a default ACL in the lower layer"
+		show_acl $tmpfsdir/mnt/dir3
+		run setfacl -k $tmpfsdir/mnt/dir3
+		show_acl $tmpfsdir/mnt/dir3
+	fi
+
+	echo "-- removexattr of an access ACL that is not set"
+	run $SETFATTR_PROG -x system.posix_acl_access $tmpfsdir/mnt/noacl
+	show_upper noacl
+
+	echo "-- removexattr of a default ACL that is not set"
+	run $SETFATTR_PROG -x system.posix_acl_default $tmpfsdir/mnt/dir2
+	show_upper dir2
+
+	echo "-- removexattr of an access ACL that is not set, after copy-up"
+	touch $tmpfsdir/mnt/noacl2
+	show_upper noacl2
+	run $SETFATTR_PROG -x system.posix_acl_access $tmpfsdir/mnt/noacl2
+
+	_unmount $tmpfsdir/mnt
+	_unmount $tmpfsdir/lower
+	rm -rf $tmpfsdir/{lower,upper,work,mnt}
+}
+
+test_lower tmpfs
+test_lower ramfs
+
+# success, all done
+_exit 0

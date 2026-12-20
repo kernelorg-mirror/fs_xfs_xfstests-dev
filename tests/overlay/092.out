@@ -1,0 +1,53 @@
+QA output created by 092
+== tmpfs lower
+-- setfacl -m on a file
+exit 0
+copied up
+user:1000:r--
+-- setfacl -d -m on a directory, then create a file in it
+exit 0
+copied up
+user:1000:r--
+-- setfacl -b on a file with an ACL in the lower layer
+user:1001:rw-
+exit 0
+no ACL
+-- setfacl -x of one entry of an ACL in the lower layer
+user:1001:rw-
+user:1002:r--
+exit 0
+user:1002:r--
+-- removexattr of an access ACL in the lower layer
+exit 0
+no ACL
+-- setfacl -k on a directory with a default ACL in the lower layer
+default:user:1001:r-x
+exit 0
+no ACL
+-- removexattr of an access ACL that is not set
+exit 0
+not copied up
+-- removexattr of a default ACL that is not set
+exit 0
+not copied up
+-- removexattr of an access ACL that is not set, after copy-up
+copied up
+exit 0
+== ramfs lower
+-- setfacl -m on a file
+exit 0
+copied up
+user:1000:r--
+-- setfacl -d -m on a directory, then create a file in it
+exit 0
+copied up
+user:1000:r--
+-- removexattr of an access ACL that is not set
+exit 0
+not copied up
+-- removexattr of a default ACL that is not set
+exit 0
+not copied up
+-- removexattr of an access ACL that is not set, after copy-up
+copied up
+exit 0
