@@ -23,12 +23,14 @@ _register_cleanup "_cleanup" BUS
 . ./common/filter
 . ./common/populate
 . ./common/fuzzy
+. ./common/attr
 
 _require_xfs_db_command "rdump"
 _require_test
 _require_scratch
 _require_scrub
 _require_populate_commands
+_require_attrs user trusted security
 
 make_md5()
 {
@@ -91,6 +93,24 @@ cmp_stat_dir()
 	diff -u $tmp.stat.dir.$1 $tmp.stat.dir.$2
 }
 
+make_xattrs()
+{
+	# Dump every user, trusted and security xattr value in hex.  ACLs are
+	# left out because rdump may not be able to restore them on the target
+	# filesystem, and security.selinux labels depend on the destination.
+	# rdump does not copy xattrs of special files, so only look at regular
+	# files and directories.
+	(cd $1 ; find . \( -type f -o -type d \) -print0 | sort -z |
+		xargs -0 $GETFATTR_PROG -h -d -e hex \
+			-m '^(user|trusted|security)\.' 2>/dev/null |
+		grep -v '^security\.selinux=') > $tmp.xattr.$2
+}
+
+cmp_xattrs()
+{
+	diff -u $tmp.xattr.$1 $tmp.xattr.$2
+}
+
 FILES=(
 	"/S_IFDIR.FMT_INLINE"
 	"/S_IFBLK"
@@ -119,6 +139,7 @@ make_stat $SCRATCH_MNT before
 make_md5 $SCRATCH_MNT before
 make_stat_files $SCRATCH_MNT before
 make_stat_dir $SCRATCH_MNT/$DIR before
+make_xattrs $SCRATCH_MNT before
 _scratch_unmount
 
 echo "Recover filesystem"
@@ -136,6 +157,8 @@ echo "Check file contents"
 make_stat $dumpdir1 after
 cmp_stat before after
 cmp_md5 $dumpdir1 before
+make_xattrs $dumpdir1 after
+cmp_xattrs before after
 
 echo "Check selected files contents"
 make_stat_files $dumpdir2 after
