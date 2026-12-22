@@ -80,10 +80,24 @@ test_dif()
 		-c fsync \
 		$testfile >> $seqres.full 2>&1
 
-	local phys_sector=$(_get_file_extent_sector $testfile 0)
-	if [ -z "$phys_sector" ]; then
-		_fail "$test_name: failed to get physical block offset via fiemap"
+	$XFS_IO_PROG -c fiemap $testfile >> $seqres.full
+
+	# The file can be split into extents that are neither contiguous nor in
+	# disk order, so look up the block to corrupt directly instead of
+	# deriving it from the first extent. FIEMAP maps whole blocks, so for
+	# the last sector look up the last block and add the remaining sectors.
+	local offset=0
+	local sector_adjust=0
+	if [ "$last" -eq 1 ]; then
+		offset=$((127 * blksz))
+		sector_adjust=$((blksz / 512 - 1))
 	fi
+
+	local phys_sector=$(_get_file_extent_sector $testfile $offset)
+	if [ "$phys_sector" = "hole" ]; then
+		_fail "failed to get physical block offset via fiemap"
+	fi
+	phys_sector=$((phys_sector + sector_adjust))
 
 	local dev=$(_short_dev $SCSI_DEBUG_DEV)
 	local debugfs_dir=$(ls /sys/block/$dev/device/scsi_device/)
@@ -91,11 +105,6 @@ test_dif()
 
 	if [ ! -f "$debugfs_file" ]; then
 		_notrun "scsi_debug corruption injection not supported"
-	fi
-
-	if [ "$last" -eq 1 ]; then
-		echo "adding to $phys_sector" >> $seqres.full
-		phys_sector=$((phys_sector + (128 * blksz / 512) - 1))
 	fi
 
 	echo "lba=$phys_sector,num=1,bit_errors=$bit_errors,reftag_adjust=$reftag_adjust" \
